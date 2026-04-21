@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AI Route Finder</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#f5f5f0;color:#1a1a1a;min-height:100vh}
+.header{background:#fff;border-bottom:1px solid #e5e5e0;padding:1rem 2rem;display:flex;align-items:center;gap:12px}
+.header h1{font-size:18px;font-weight:500}
+.header .sub{font-size:13px;color:#666;margin-left:auto}
+.main{max-width:960px;margin:0 auto;padding:1.5rem}
+.controls{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin-bottom:1.5rem}
+label{font-size:12px;color:#666;display:block;margin-bottom:4px}
+select{width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:8px;background:#fff;font-size:14px;cursor:pointer}
+.run-btn{padding:9px 24px;border:1px solid #ddd;border-radius:8px;background:#fff;font-size:14px;cursor:pointer;white-space:nowrap;transition:background 0.15s}
+.run-btn:hover{background:#f0f0eb}
+.run-btn:active{transform:scale(0.98)}
+.canvas-wrap{border:1px solid #e5e5e0;border-radius:12px;background:#fafaf8;margin-bottom:1.5rem;overflow:hidden}
+svg#map{width:100%;display:block}
+.algo-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:1.5rem}
+.algo-card{border:1px solid #e5e5e0;border-radius:12px;padding:12px 14px;background:#fff;cursor:pointer;transition:border-color 0.15s}
+.algo-card:hover{border-color:#bbb}
+.algo-card.active{border-width:2px}
+.algo-label{font-size:11px;font-weight:500;margin-bottom:2px}
+.algo-name{font-size:13px;color:#1a1a1a;margin-bottom:6px}
+.algo-stats{display:flex;gap:10px}
+.stat{font-size:11px;color:#666}
+.stat strong{color:#1a1a1a;font-weight:500}
+.summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:1.5rem}
+.metric{background:#f0f0eb;border-radius:8px;padding:10px 12px}
+.metric-label{font-size:11px;color:#666;margin-bottom:2px}
+.metric-val{font-size:18px;font-weight:500}
+.path-display{border:1px solid #e5e5e0;border-radius:12px;padding:12px 14px;background:#fff;margin-bottom:1.5rem}
+.path-label{font-size:11px;color:#666;margin-bottom:8px}
+.path-nodes{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.city-pill{font-size:12px;padding:3px 10px;border-radius:20px;font-weight:500}
+.arrow{font-size:12px;color:#999}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:1rem}
+.leg-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#666}
+.leg-dot{width:8px;height:8px;border-radius:50%}
+.placeholder{padding:2.5rem;text-align:center;font-size:13px;color:#888;background:#fff;border:1px solid #e5e5e0;border-radius:12px}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="9" stroke="#378ADD" stroke-width="1.5"/><path d="M10 5v5l3 3" stroke="#378ADD" stroke-width="1.5" stroke-linecap="round"/></svg>
+  <h1>AI Route Finder</h1>
+  <span class="sub">A* · BFS · DFS · Greedy Best-First</span>
+</div>
+
+<div class="main">
+  <div class="controls">
+    <div><label>Source city</label><select id="src"></select></div>
+    <div><label>Destination</label><select id="dst"></select></div>
+    <button class="run-btn" id="runBtn">Find routes →</button>
+  </div>
+
+  <div class="canvas-wrap">
+    <svg id="map" viewBox="0 0 580 340"></svg>
+  </div>
+
+  <div class="legend" id="legend" style="display:none">
+    <div class="leg-item"><div class="leg-dot" style="background:#378ADD"></div>Start city</div>
+    <div class="leg-item"><div class="leg-dot" style="background:#3B6D11"></div>End city</div>
+    <div class="leg-item"><div class="leg-dot" style="background:#BA7517"></div>On path</div>
+    <div class="leg-item"><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="#BA7517" stroke-width="2.5" stroke-dasharray="4,2"/></svg>Active route</div>
+  </div>
+
+  <div id="algoSection" style="display:none">
+    <div class="algo-grid" id="algoGrid"></div>
+    <div class="summary-grid" id="summaryGrid"></div>
+    <div class="path-display" id="pathDisplay"></div>
+  </div>
+
+  <div class="placeholder" id="placeholder">Select two cities and click "Find routes" to compare all four algorithms side by side</div>
+</div>
+
+<script>
+const CITIES={Mumbai:{x:55,y:160,coords:[19.07,72.87]},Pune:{x:115,y:210,coords:[18.52,73.85]},Nashik:{x:130,y:110,coords:[19.99,73.79]},Aurangabad:{x:260,y:115,coords:[19.87,75.34]},Nagpur:{x:450,y:90,coords:[21.14,79.08]},Amravati:{x:390,y:140,coords:[20.93,77.75]},Kolhapur:{x:110,y:295,coords:[16.70,74.24]},Solapur:{x:235,y:255,coords:[17.68,75.90]},Latur:{x:305,y:220,coords:[18.40,76.56]},Nanded:{x:370,y:185,coords:[19.16,77.31]}};
+const EDGES=[["Mumbai","Pune",150],["Mumbai","Nashik",167],["Pune","Nashik",211],["Pune","Solapur",247],["Pune","Kolhapur",228],["Nashik","Aurangabad",185],["Aurangabad","Nagpur",394],["Aurangabad","Latur",200],["Aurangabad","Nanded",270],["Nagpur","Amravati",150],["Amravati","Aurangabad",220],["Kolhapur","Solapur",246],["Solapur","Latur",110],["Latur","Nanded",120]];
+const GRAPH={};Object.keys(CITIES).forEach(c=>GRAPH[c]=[]);EDGES.forEach(([a,b,d])=>{GRAPH[a].push([b,d]);GRAPH[b].push([a,d]);});
+const ALGO_META=[{key:"astar",name:"A* Search",color:"#378ADD",tag:"Optimal"},{key:"bfs",name:"BFS",color:"#1D9E75",tag:"Optimal"},{key:"dfs",name:"DFS",color:"#BA7517",tag:"Fast"},{key:"greedy",name:"Greedy Best-First",color:"#D4537E",tag:"Heuristic"}];
+function haversine(c1,c2){const[la1,lo1]=CITIES[c1].coords,[la2,lo2]=CITIES[c2].coords,R=6371,dLa=(la2-la1)*Math.PI/180,dLo=(lo2-lo1)*Math.PI/180,a=Math.sin(dLa/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dLo/2)**2;return R*2*Math.asin(Math.sqrt(a));}
+function astar(s,g){let ex=0,visited={};const h=[{f:haversine(s,g),g:0,n:s,p:[s]}];while(h.length){h.sort((a,b)=>a.f-b.f);const{f,g:gc,n,p}=h.shift();if(visited[n]<=gc)continue;visited[n]=gc;ex++;if(n===g)return{path:p,cost:gc,nodes:ex};for(const[nb,d]of GRAPH[n]){const ng=gc+d;h.push({f:ng+haversine(nb,g),g:ng,n:nb,p:[...p,nb]});}}return{path:[],cost:Infinity,nodes:ex};}
+function bfs(s,g){let ex=0;const q=[{n:s,p:[s],c:0}],vis=new Set();while(q.length){const{n,p,c}=q.shift();if(vis.has(n))continue;vis.add(n);ex++;if(n===g)return{path:p,cost:c,nodes:ex};for(const[nb,d]of GRAPH[n])if(!vis.has(nb))q.push({n:nb,p:[...p,nb],c:c+d});}return{path:[],cost:Infinity,nodes:ex};}
+function dfs(s,g){let ex=0;const st=[{n:s,p:[s],c:0}],vis=new Set();while(st.length){const{n,p,c}=st.pop();if(vis.has(n))continue;vis.add(n);ex++;if(n===g)return{path:p,cost:c,nodes:ex};for(const[nb,d]of GRAPH[n])if(!vis.has(nb))st.push({n:nb,p:[...p,nb],c:c+d});}return{path:[],cost:Infinity,nodes:ex};}
+function greedy(s,g){let ex=0;const h=[{hv:haversine(s,g),n:s,p:[s],c:0}],vis=new Set();while(h.length){h.sort((a,b)=>a.hv-b.hv);const{n,p,c}=h.shift();if(vis.has(n))continue;vis.add(n);ex++;if(n===g)return{path:p,cost:c,nodes:ex};for(const[nb,d]of GRAPH[n])if(!vis.has(nb))h.push({hv:haversine(nb,g),n:nb,p:[...p,nb],c:c+d});}return{path:[],cost:Infinity,nodes:ex};}
+const ALGOS={astar,bfs,dfs,greedy};
+const srcEl=document.getElementById('src'),dstEl=document.getElementById('dst');
+Object.keys(CITIES).forEach(c=>{srcEl.innerHTML+=`<option>${c}</option>`;dstEl.innerHTML+=`<option>${c}</option>`;});
+dstEl.value="Nagpur";
+let activeAlgo="astar";
+function drawMap(path=[],src="",dst=""){const svg=document.getElementById('map');svg.innerHTML="";const ns="http://www.w3.org/2000/svg",pathSet=new Set();for(let i=0;i<path.length-1;i++)pathSet.add(path[i]+"|"+path[i+1]).add(path[i+1]+"|"+path[i]);EDGES.forEach(([a,b,d])=>{const ax=CITIES[a].x+30,ay=CITIES[a].y+15,bx=CITIES[b].x+30,by=CITIES[b].y+15,active=pathSet.has(a+"|"+b),line=document.createElementNS(ns,"line");line.setAttribute("x1",ax);line.setAttribute("y1",ay);line.setAttribute("x2",bx);line.setAttribute("y2",by);line.setAttribute("stroke",active?"#BA7517":"#ddd");line.setAttribute("stroke-width",active?"2.5":"1");if(active)line.setAttribute("stroke-dasharray","5,3");svg.appendChild(line);const mx=(ax+bx)/2,my=(ay+by)/2,lbl=document.createElementNS(ns,"text");lbl.setAttribute("x",mx);lbl.setAttribute("y",my-4);lbl.setAttribute("text-anchor","middle");lbl.setAttribute("font-size","9");lbl.setAttribute("fill","#aaa");lbl.textContent=d+"km";svg.appendChild(lbl);});Object.entries(CITIES).forEach(([name,{x,y}])=>{const onPath=path.includes(name),isS=name===src,isD=name===dst,g=document.createElementNS(ns,"g");g.setAttribute("transform",`translate(${x},${y})`);const rect=document.createElementNS(ns,"rect");rect.setAttribute("width","60");rect.setAttribute("height","26");rect.setAttribute("rx","13");rect.setAttribute("fill",isS?"#E6F1FB":isD?"#EAF3DE":onPath?"#FAEEDA":"#fff");rect.setAttribute("stroke",isS?"#378ADD":isD?"#3B6D11":onPath?"#BA7517":"#ddd");rect.setAttribute("stroke-width",onPath||isS||isD?"1.5":"0.5");const txt=document.createElementNS(ns,"text");txt.setAttribute("x","30");txt.setAttribute("y","17");txt.setAttribute("text-anchor","middle");txt.setAttribute("font-size","10");txt.setAttribute("font-weight",onPath?"500":"400");txt.setAttribute("fill",isS?"#0C447C":isD?"#27500A":onPath?"#633806":"#888");txt.textContent=name;g.appendChild(rect);g.appendChild(txt);svg.appendChild(g);});}
+function renderResults(results,src,dst){const grid=document.getElementById('algoGrid');grid.innerHTML="";const minCost=Math.min(...results.map(r=>r.cost));results.forEach((r,i)=>{const m=ALGO_META[i],isActive=m.key===activeAlgo,isBest=r.cost===minCost,card=document.createElement('div');card.className='algo-card'+(isActive?' active':'');card.style.borderColor=isActive?m.color:'';card.innerHTML=`<div class="algo-label" style="color:${m.color}">${m.tag}${isBest?' · Best path':''}</div><div class="algo-name">${m.name}</div><div class="algo-stats"><div class="stat"><strong>${r.cost===Infinity?'—':r.cost+' km'}</strong> distance</div><div class="stat"><strong>${r.nodes}</strong> nodes</div><div class="stat"><strong>${r.ms.toFixed(2)}ms</strong></div></div>`;card.onclick=()=>{activeAlgo=m.key;drawMap(r.path,src,dst);renderResults(results,src,dst);renderPath(r,m);renderSummary(r,m);};grid.appendChild(card);});}
+function renderPath(r,m){const el=document.getElementById('pathDisplay');if(!r.path.length){el.innerHTML=`<div class="path-label">Route</div><div style="font-size:13px;color:#888">No path found</div>`;return;}let nodes=r.path.map((c,i)=>{const isS=i===0,isD=i===r.path.length-1,bg=isS?"#E6F1FB":isD?"#EAF3DE":"#FAEEDA",col=isS?"#0C447C":isD?"#27500A":"#633806";return`<span class="city-pill" style="background:${bg};color:${col}">${c}</span>${i<r.path.length-1?'<span class="arrow">→</span>':''}`}).join('');el.innerHTML=`<div class="path-label" style="color:${m.color}">${m.name} — Route</div><div class="path-nodes">${nodes}</div>`;}
+function renderSummary(r,m){document.getElementById('summaryGrid').innerHTML=`<div class="metric"><div class="metric-label">Distance</div><div class="metric-val">${r.cost===Infinity?'—':r.cost+' km'}</div></div><div class="metric"><div class="metric-label">Nodes explored</div><div class="metric-val">${r.nodes}</div></div><div class="metric"><div class="metric-label">Time taken</div><div class="metric-val">${r.ms.toFixed(2)} ms</div></div>`;}
+document.getElementById('runBtn').onclick=()=>{const src=srcEl.value,dst=dstEl.value;if(src===dst){alert("Source and destination must be different.");return;}const results=ALGO_META.map(m=>{const t0=performance.now(),r=ALGOS[m.key](src,dst);return{...r,ms:performance.now()-t0};});const ai=ALGO_META.findIndex(m=>m.key===activeAlgo),ar=results[ai],am=ALGO_META[ai];drawMap(ar.path,src,dst);document.getElementById('algoSection').style.display='block';document.getElementById('placeholder').style.display='none';document.getElementById('legend').style.display='flex';renderResults(results,src,dst);renderSummary(ar,am);renderPath(ar,am);};
+drawMap([]);
+</script>
+</body>
+</html>
